@@ -37,18 +37,15 @@ jobs:
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
-          $base = "https://" + "github.com"
-          $path = "/TabularEditor/TabularEditor/releases/latest/download/TabularEditor.Portable.zip"
-          Invoke-WebRequest -Uri ($base + $path) -OutFile "TabularEditor.zip"
+          Invoke-WebRequest -Uri "https://github.com" -OutFile "TabularEditor.zip"
           Expand-Archive -Path "TabularEditor.zip" -DestinationPath "./TabularEditor" -Force
 
       - name: Download Official Microsoft BPA Rules
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
-          $rawBase = "https://" + "://githubusercontent.com"
-          $rulesPath = "/microsoft/Analysis-Services/master/BestPracticeRules/BPARules.json"
-          Invoke-WebRequest -Uri ($rawBase + $rulesPath) -OutFile "BPARules.json"
+          git clone --depth 1 https://github.com ./as-repo
+          Copy-Item "./as-repo/BestPracticeRules/BPARules.json" "./BPARules.json"
 
       - name: Run Best Practice Analyzer on Changed TMDL Models
         if: steps.changed-models.outputs.has_models == 'true'
