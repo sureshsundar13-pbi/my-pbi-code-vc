@@ -7,7 +7,6 @@ on:
 jobs:
   run-bpa:
     runs-on: windows-latest
-
     steps:
       - name: Checkout repository with history
         uses: actions/checkout@v4
@@ -18,10 +17,7 @@ jobs:
         id: changed-models
         shell: pwsh
         run: |
-          # Get all files added, copied, modified, or renamed in this PR compared to main
           $changedFiles = git diff --name-only --diff-filter=ACMR origin/main...HEAD
-          
-          # Extract unique .SemanticModel folder paths from the changed files
           $semanticModels = $changedFiles | Where-Object { $_ -match '\.SemanticModel/' } | ForEach-Object {
             ($_ -split '\.SemanticModel/')[0] + '.SemanticModel'
           } | Select-Object -Unique
@@ -32,14 +28,12 @@ jobs:
           } else {
             Write-Host "Found changed Semantic Models:"
             $semanticModels | ForEach-Object { Write-Host " - $_" }
-            
-            # Pass list of changed models to the next steps (joined by |)
             $joined = $semanticModels -join "|"
             "has_models=true" >> $env:GITHUB_OUTPUT
             "models=$joined" >> $env:GITHUB_OUTPUT
           }
 
-      -       - name: Download Tabular Editor 2 CLI
+      - name: Download Tabular Editor 2 CLI
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
@@ -54,7 +48,6 @@ jobs:
           $rulesUrl = "https://githubusercontent.com"
           Invoke-WebRequest -Uri $rulesUrl -OutFile "BPARules.json"
 
-
       - name: Run Best Practice Analyzer on Changed Semantic Models
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
@@ -63,10 +56,8 @@ jobs:
           $hasErrors = $false
 
           foreach ($modelFolder in $models) {
-            # Support both TMDL (definition folder) and TMSL (model.bim) formats
             $tmdlPath = Join-Path $modelFolder "definition"
             $bimPath  = Join-Path $modelFolder "model.bim"
-            
             $targetPath = if (Test-Path $tmdlPath) { $tmdlPath } elseif (Test-Path $bimPath) { $bimPath } else { $null }
 
             if (-not $targetPath) {
@@ -77,9 +68,8 @@ jobs:
             Write-Host "=========================================="
             Write-Host "Analyzing: $targetPath"
             Write-Host "=========================================="
-            
             & "./TabularEditor/TabularEditor.exe" "$targetPath" -A "./BPARules.json" -G
-            
+
             if ($LASTEXITCODE -ne 0) {
               $hasErrors = $true
             }
