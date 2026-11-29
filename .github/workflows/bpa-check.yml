@@ -37,16 +37,18 @@ jobs:
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
-          $url = "https://github.com"
-          Invoke-WebRequest -Uri $url -OutFile "TabularEditor.zip"
+          $base = "https://github.com"
+          $path = "/TabularEditor/TabularEditor/releases/latest/download/TabularEditor.Portable.zip"
+          Invoke-WebRequest -Uri ($base + $path) -OutFile "TabularEditor.zip"
           Expand-Archive -Path "TabularEditor.zip" -DestinationPath "./TabularEditor" -Force
 
       - name: Download Official Microsoft BPA Rules
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
-          $rulesUrl = "https://githubusercontent.com"
-          Invoke-WebRequest -Uri $rulesUrl -OutFile "BPARules.json"
+          $rawBase = "https://githubusercontent.com"
+          $rulesPath = "/TabularEditor/BestPracticeRules/master/BPARules.json"
+          Invoke-WebRequest -Uri ($rawBase + $rulesPath) -OutFile "BPARules.json"
 
       - name: Run Best Practice Analyzer on Changed Semantic Models
         if: steps.changed-models.outputs.has_models == 'true'
