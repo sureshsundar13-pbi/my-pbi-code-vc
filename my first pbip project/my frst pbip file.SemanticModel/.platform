@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "my frst pbip file"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "86ef62ab-b4bc-45f1-9b53-67e3bd78a118"
+  }
+}
