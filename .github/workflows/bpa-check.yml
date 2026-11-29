@@ -39,7 +39,7 @@ jobs:
             "models=$joined" >> $env:GITHUB_OUTPUT
           }
 
-      - name: Download Tabular Editor 2 CLI
+      -       - name: Download Tabular Editor 2 CLI
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
@@ -53,6 +53,7 @@ jobs:
         run: |
           $rulesUrl = "https://githubusercontent.com"
           Invoke-WebRequest -Uri $rulesUrl -OutFile "BPARules.json"
+
 
       - name: Run Best Practice Analyzer on Changed Semantic Models
         if: steps.changed-models.outputs.has_models == 'true'
