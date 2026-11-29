@@ -47,7 +47,7 @@ jobs:
         shell: pwsh
         run: |
           $rawBase = "https://" + "raw.githubusercontent.com"
-          $rulesPath = "/TabularEditor/BestPracticeRules/master/BPARules.json"
+          $rulesPath = "/microsoft/Analysis-Services/master/BestPracticeRules/BPARules.json"
           Invoke-WebRequest -Uri ($rawBase + $rulesPath) -OutFile "BPARules.json"
 
 
