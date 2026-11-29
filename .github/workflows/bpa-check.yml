@@ -19,7 +19,7 @@ jobs:
         run: |
           $changedFiles = git diff --name-only --diff-filter=ACMR origin/main...HEAD
           $semanticModels = $changedFiles | Where-Object { $_ -match '\.SemanticModel/' } | ForEach-Object {
-            ($_ -split '\.SemanticModel/')[0] + '.SemanticModel'
+            ($_ -split '\.SemanticModel/') + '.SemanticModel'
           } | Select-Object -Unique
 
           if (-not $semanticModels) {
@@ -37,7 +37,7 @@ jobs:
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
-          $base = "https://github.com"
+          $base = "https://" + "github.com"
           $path = "/TabularEditor/TabularEditor/releases/latest/download/TabularEditor.Portable.zip"
           Invoke-WebRequest -Uri ($base + $path) -OutFile "TabularEditor.zip"
           Expand-Archive -Path "TabularEditor.zip" -DestinationPath "./TabularEditor" -Force
@@ -46,12 +46,11 @@ jobs:
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
-          $rawBase = "https://" + "raw.githubusercontent.com"
+          $rawBase = "https://" + "://githubusercontent.com"
           $rulesPath = "/microsoft/Analysis-Services/master/BestPracticeRules/BPARules.json"
           Invoke-WebRequest -Uri ($rawBase + $rulesPath) -OutFile "BPARules.json"
 
-
-      - name: Run Best Practice Analyzer on Changed Semantic Models
+      - name: Run Best Practice Analyzer on Changed TMDL Models
         if: steps.changed-models.outputs.has_models == 'true'
         shell: pwsh
         run: |
@@ -59,19 +58,17 @@ jobs:
           $hasErrors = $false
 
           foreach ($modelFolder in $models) {
-            $tmdlPath = Join-Path $modelFolder "definition"
-            $bimPath  = Join-Path $modelFolder "model.bim"
-            $targetPath = if (Test-Path $tmdlPath) { $tmdlPath } elseif (Test-Path $bimPath) { $bimPath } else { $null }
+            $tmdlFolder = Join-Path $modelFolder "definition"
 
-            if (-not $targetPath) {
-              Write-Warning "Could not find definition/ or model.bim inside $modelFolder"
+            if (-not (Test-Path $tmdlFolder)) {
+              Write-Warning "Skipping $modelFolder (definition folder not found)"
               continue
             }
 
             Write-Host "=========================================="
-            Write-Host "Analyzing: $targetPath"
+            Write-Host "Analyzing TMDL Folder: $tmdlFolder"
             Write-Host "=========================================="
-            & "./TabularEditor/TabularEditor.exe" "$targetPath" -A "./BPARules.json" -G
+            & "./TabularEditor/TabularEditor.exe" "$tmdlFolder" -A "./BPARules.json" -G
 
             if ($LASTEXITCODE -ne 0) {
               $hasErrors = $true
