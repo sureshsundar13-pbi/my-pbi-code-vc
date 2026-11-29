@@ -1,6 +1,11 @@
 table financials
 	lineageTag: f2ccd599-df9c-412d-94d4-4fe10afefbb4
 
+	measure div_measure = SUM(financials[Sales]) / SUM(financials[Profit])
+		lineageTag: 1b0d8c81-ac67-454c-ba02-06f17392dca3
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
 	column Segment
 		dataType: string
 		lineageTag: 4a113f9c-0af8-43ce-b3a7-84a9c735b7b2
