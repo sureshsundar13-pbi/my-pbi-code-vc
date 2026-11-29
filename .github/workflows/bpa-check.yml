@@ -1,0 +1,255 @@
+
+name: Power BI BPA Check (Changed Models Only)
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  run-bpa:
+    name: Power BI Best Practice Analyzer
+    runs-on: windows-latest
+
+    steps:
+
+      # --------------------------------------------------
+      # 1. Checkout repository
+      # --------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # --------------------------------------------------
+      # 2. Detect changed Semantic Models
+      # --------------------------------------------------
+      - name: Find changed Semantic Models
+        id: changed-models
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          Write-Host "Checking changed files in Pull Request..."
+
+          $changedFiles = git diff --name-only --diff-filter=ACMR "$env:BASE_SHA...$env:HEAD_SHA"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Git diff failed."
+          }
+
+          $semanticModels = @(
+            $changedFiles |
+              ForEach-Object {
+                if ($_ -match '^(.+\.SemanticModel)/') {
+                  $Matches[1]
+                }
+              } |
+              Sort-Object -Unique
+          )
+
+          if ($semanticModels.Count -eq 0) {
+            Write-Host "No changed Semantic Models found."
+            "has_models=false" >> $env:GITHUB_OUTPUT
+          }
+          else {
+            Write-Host "Changed Semantic Models:"
+
+            foreach ($model in $semanticModels) {
+              Write-Host " - $model"
+            }
+
+            $delimiter = "MODELS_$([guid]::NewGuid().ToString('N'))"
+
+            "models<<$delimiter" >> $env:GITHUB_OUTPUT
+            $semanticModels | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            $delimiter >> $env:GITHUB_OUTPUT
+
+            "has_models=true" >> $env:GITHUB_OUTPUT
+          }
+
+      # --------------------------------------------------
+      # 3. Download Tabular Editor 2
+      # --------------------------------------------------
+      - name: Download Tabular Editor 2 CLI
+        if: steps.changed-models.outputs.has_models == 'true'
+        shell: pwsh
+        run: |
+          $url = "https://cdn.tabulareditor.com/files/TabularEditor.2.29.0.zip"
+
+          $zipPath = "$env:RUNNER_TEMP\TabularEditor.zip"
+          $extractPath = "$env:RUNNER_TEMP\TabularEditor"
+
+          Write-Host "Downloading Tabular Editor 2.29.0..."
+
+          Invoke-WebRequest -Uri $url -OutFile $zipPath
+
+          if (-not (Test-Path $zipPath)) {
+            throw "Tabular Editor download failed."
+          }
+
+          # Verify official SHA256 checksum
+          $expectedHash = "C0D3A7ABDA4572BAAF3AEEDF9CB342CE7AD4D9840E6438D6B13DF02267D308A4"
+
+          $actualHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash
+
+          if ($actualHash -ne $expectedHash) {
+            throw "Tabular Editor checksum verification failed."
+          }
+
+          Write-Host "Checksum verified successfully."
+
+          Expand-Archive `
+            -Path $zipPath `
+            -DestinationPath $extractPath `
+            -Force
+
+          # Find executable
+          $exe = Get-ChildItem `
+            -Path $extractPath `
+            -Filter "TabularEditor.exe" `
+            -Recurse |
+            Select-Object -First 1
+
+          if (-not $exe) {
+            throw "TabularEditor.exe was not found."
+          }
+
+          "TABULAR_EDITOR_PATH=$($exe.FullName)" >> $env:GITHUB_ENV
+
+          Write-Host "Tabular Editor installed successfully."
+          Write-Host $exe.FullName
+
+      # --------------------------------------------------
+      # 4. Download official Microsoft BPA rules
+      # --------------------------------------------------
+      - name: Download Microsoft BPA Rules
+        if: steps.changed-models.outputs.has_models == 'true'
+        shell: pwsh
+        run: |
+          $url = "https://raw.githubusercontent.com/microsoft/Analysis-Services/master/BestPracticeRules/BPARules.json"
+
+          $rulesPath = "$env:RUNNER_TEMP\BPARules.json"
+
+          Write-Host "Downloading Microsoft BPA rules..."
+
+          Invoke-WebRequest -Uri $url -OutFile $rulesPath
+
+          if (-not (Test-Path $rulesPath)) {
+            throw "Microsoft BPA rules download failed."
+          }
+
+          # Validate JSON
+          try {
+            Get-Content $rulesPath -Raw | ConvertFrom-Json | Out-Null
+          }
+          catch {
+            throw "Microsoft BPA rules JSON is invalid."
+          }
+
+          "BPA_RULES_PATH=$rulesPath" >> $env:GITHUB_ENV
+
+          Write-Host "Microsoft BPA rules downloaded successfully."
+
+      # --------------------------------------------------
+      # 5. Run BPA against changed TMDL models
+      # --------------------------------------------------
+      - name: Run BPA on Changed Semantic Models
+        if: steps.changed-models.outputs.has_models == 'true'
+        shell: pwsh
+        env:
+          CHANGED_MODELS: ${{ steps.changed-models.outputs.models }}
+        run: |
+          $models = $env:CHANGED_MODELS -split "`r?`n" |
+            Where-Object { $_.Trim() -ne "" }
+
+          $hasErrors = $false
+          $analyzedCount = 0
+
+          foreach ($modelFolder in $models) {
+
+            $tmdlFolder = Join-Path $modelFolder "definition"
+
+            $databaseFile = Join-Path $tmdlFolder "database.tmdl"
+
+            Write-Host ""
+            Write-Host "=========================================="
+            Write-Host "Analyzing Semantic Model: $modelFolder"
+            Write-Host "=========================================="
+
+            if (-not (Test-Path $databaseFile)) {
+              Write-Error "TMDL database.tmdl not found: $databaseFile"
+              $hasErrors = $true
+              continue
+            }
+
+            $analyzedCount++
+
+            Write-Host "TMDL file: $databaseFile"
+            Write-Host "Running Best Practice Analyzer..."
+
+            # Run Tabular Editor and wait for completion
+            $arguments = @(
+              "`"$databaseFile`""
+              "-A"
+              "`"$env:BPA_RULES_PATH`""
+              "-G"
+            )
+
+            $process = Start-Process `
+              -FilePath $env:TABULAR_EDITOR_PATH `
+              -ArgumentList $arguments `
+              -Wait `
+              -PassThru `
+              -NoNewWindow
+
+            if ($process.ExitCode -ne 0) {
+
+              Write-Host "::error::BPA failed for $modelFolder"
+
+              $hasErrors = $true
+            }
+            else {
+
+              Write-Host "BPA completed successfully for $modelFolder"
+            }
+          }
+
+          # ------------------------------------------------
+          # 6. Final BPA summary
+          # ------------------------------------------------
+          Write-Host ""
+          Write-Host "=========================================="
+          Write-Host "POWER BI BPA SUMMARY"
+          Write-Host "=========================================="
+
+          Write-Host "Total models detected: $($models.Count)"
+          Write-Host "Models analyzed: $analyzedCount"
+
+          if ($analyzedCount -eq 0) {
+            Write-Error "No valid TMDL models were analyzed."
+            exit 1
+          }
+
+          if ($hasErrors) {
+            Write-Error "BPA validation failed. Check the violations above."
+            exit 1
+          }
+
+          Write-Host "All changed Semantic Models passed BPA."
+          Write-Host "No Severity 3 or higher violations found."
+
+      # --------------------------------------------------
+      # 7. Skip BPA if no Semantic Models changed
+      # --------------------------------------------------
+      - name: Skip BPA
+        if: steps.changed-models.outputs.has_models != 'true'
+        shell: pwsh
+        run: |
+          Write-Host "BPA validation skipped."
+          Write-Host "No Semantic Models changed in this Pull Request."
