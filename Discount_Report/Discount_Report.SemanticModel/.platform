@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "Discount_Report"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "62faf0c9-c9bd-457a-917c-08f4b59c8653"
+  }
+}
